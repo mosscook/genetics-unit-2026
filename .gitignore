@@ -1,0 +1,6 @@
+node_modules/
+.wrangler/
+.dev.vars
+# built from dna-explorer/src by build.mjs
+dna-explorer/public/app.js
+__pycache__/

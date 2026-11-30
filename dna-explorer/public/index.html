@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DNA Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,750&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+<div id="app">
+  <section id="stage" aria-label="3D DNA model">
+    <div id="view">
+      <canvas id="gl" aria-label="Interactive 3D model of DNA. Drag to rotate, pinch or scroll to zoom, tap a base to identify it."></canvas>
+      <div id="labels"></div>
+      <div id="scaleBar" hidden aria-label="Scale"><i></i><span></span></div>
+      <div id="lacBoard" hidden aria-hidden="true"></div>
+      <div id="codeBoard" hidden aria-label="The genetic code"><div id="cbBody"></div></div>
+      <div class="stage-top">
+        <div class="titleblock">
+          <h1>DNA Explorer</h1>
+          <p id="structLabel">PDB 1BNA</p>
+        </div>
+        <div class="stage-actions">
+          <button class="btn-ghost" id="resetView" type="button">Reset view</button>
+        </div>
+      </div>
+      <aside id="pickCard" hidden aria-live="polite">
+        <button class="close" id="pickClose" type="button" aria-label="Close">×</button>
+        <h3><span class="dot" id="pickDot"></span><span id="pickTitle"></span></h3>
+        <ul id="pickList"></ul>
+      </aside>
+      <div id="procBar" hidden>
+        <div id="narr" aria-live="polite"><div class="step" id="narrStep"></div><p id="narrText"></p></div>
+        <div class="controls">
+          <button class="ctl primary" id="playBtn" type="button">Pause</button>
+          <button class="ctl" id="restartBtn" type="button">Restart</button>
+          <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Process progress">
+          <select id="speed" aria-label="Speed">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+          </select>
+          <button class="ctl" id="exitBtn" type="button">Exit</button>
+        </div>
+      </div>
+    </div>
+    <div id="strip" aria-label="Sequence"></div>
+  </section>
+
+  <section id="panel">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="t-learn" aria-controls="p-learn" aria-selected="true" type="button">Lessons</button>
+      <button class="tab" role="tab" id="t-look" aria-controls="p-look" aria-selected="false" type="button">Look</button>
+      <button class="tab" role="tab" id="t-proc" aria-controls="p-proc" aria-selected="false" type="button">Processes</button>
+      <button class="tab" role="tab" id="t-cast" aria-controls="p-cast" aria-selected="false" type="button">Molecules</button>
+      <button class="tab" role="tab" id="t-code" aria-controls="p-code" aria-selected="false" type="button">Codons</button>
+    </div>
+
+    <div class="pane" id="p-learn" role="tabpanel" aria-labelledby="t-learn">
+      <div class="group">
+        <h2>Genetics unit · lesson</h2>
+        <div class="seg" id="lessonSeg">
+          <button type="button" data-v="1" aria-pressed="true" title="Patterns of inheritance" aria-label="Lesson 1: Patterns of inheritance">1</button>
+          <button type="button" data-v="2" aria-pressed="false" title="Chromosomes and inheritance" aria-label="Lesson 2: Chromosomes and inheritance">2</button>
+          <button type="button" data-v="3" aria-pressed="false" title="Genetic coding and protein synthesis" aria-label="Lesson 3: Genetic coding and protein synthesis">3</button>
+          <button type="button" data-v="4" aria-pressed="false" title="Trait variations" aria-label="Lesson 4: Trait variations">4</button>
+          <button type="button" data-v="5" aria-pressed="false" title="Genetic technologies" aria-label="Lesson 5: Genetic technologies">5</button>
+        </div>
+      </div>
+      <div id="lessonBody" class="group"></div>
+    </div>
+
+    <div class="pane" id="p-look" role="tabpanel" aria-labelledby="t-look" hidden>
+      <div class="group">
+        <h2>Structure</h2>
+        <div class="seg" id="srcSeg">
+          <button type="button" data-v="crystal" aria-pressed="true">Crystal 1BNA</button>
+          <button type="button" data-v="build" aria-pressed="false">Build a sequence</button>
+        </div>
+        <div id="buildBox" class="group" hidden>
+          <label for="seqInput" class="hint">Strand 1, read 5′→3′ (A, C, G, T · 6–60 letters)</label>
+          <textarea id="seqInput" rows="2" spellcheck="false" autocomplete="off"></textarea>
+          <div class="row">
+            <button class="chip" type="button" data-preset="gene">GENETICS gene</button>
+            <button class="chip" type="button" data-preset="dick">1BNA sequence</button>
+            <button class="chip" type="button" data-preset="cas9">Cas9 target</button>
+            <button class="chip" type="button" data-preset="rand">Random</button>
+          </div>
+          <p class="hint" id="seqMsg"></p>
+        </div>
+      </div>
+      <div class="group">
+        <h2>Style</h2>
+        <div class="seg" id="styleSeg">
+          <button type="button" data-v="cartoon" aria-pressed="false">Ladder</button>
+          <button type="button" data-v="ball" aria-pressed="true">Ball &amp; stick</button>
+          <button type="button" data-v="space" aria-pressed="false">Space-filling</button>
+        </div>
+      </div>
+      <div class="group">
+        <h2>Color by</h2>
+        <div class="seg" id="schemeSeg">
+          <button type="button" data-v="base" aria-pressed="true">Base</button>
+          <button type="button" data-v="element" aria-pressed="false">Atom</button>
+          <button type="button" data-v="strand" aria-pressed="false">Strand</button>
+          <button type="button" data-v="part" aria-pressed="false">Part</button>
+        </div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="group">
+        <h2>Show</h2>
+        <div class="toggles">
+          <label class="toggle" for="tgHb">Hydrogen bonds between pairs <input type="checkbox" id="tgHb" checked></label>
+          <label class="toggle" for="tgLbl">5′/3′ ends and grooves <input type="checkbox" id="tgLbl" checked></label>
+          <label class="toggle" for="tgAxis">Helix axis <input type="checkbox" id="tgAxis"></label>
+          <label class="toggle" for="tgSpin">Spin <input type="checkbox" id="tgSpin" checked></label>
+        </div>
+      </div>
+      <div class="group">
+        <h2>Graphics</h2>
+        <div class="seg" id="qualSeg">
+          <button type="button" data-v="full" aria-pressed="false">Full</button>
+          <button type="button" data-v="standard" aria-pressed="false">Standard</button>
+          <button type="button" data-v="light" aria-pressed="false">Light</button>
+        </div>
+        <p class="hint" id="qualNote"></p>
+        <p class="hint">Light is for Chromebooks and older laptops: fewer, simpler shapes and no spin. The science shown is the same at every setting.</p>
+      </div>
+      <div class="group">
+        <h2>Codons</h2>
+        <label class="rangehead" for="codonGap"><span>Space between codons</span><output id="codonGapOut" for="codonGap">Off</output></label>
+        <input type="range" id="codonGap" min="0" max="10" step="1" value="0">
+        <p class="hint">Splits the DNA into three-letter codons, like words in a sentence. Counted from the first ATG (the start codon), or from the first letter if there is no ATG. Spreads the 3D model apart everywhere except during animations; the sequence strip always shows the spaces.</p>
+      </div>
+      <div class="group">
+        <h2>Proteins in animations</h2>
+        <div class="seg" id="protSeg">
+          <button type="button" data-v="ribbon" aria-pressed="true">Ribbons</button>
+          <button type="button" data-v="atoms" aria-pressed="false">Atoms</button>
+          <button type="button" data-v="simple" aria-pressed="false">Simple</button>
+          <button type="button" data-v="hidden" aria-pressed="false">Hidden</button>
+        </div>
+        <p class="hint">Ribbons and Atoms use real structures from the Protein Data Bank. Ribbons trace each protein’s chain of amino acids. Proteins that wrap around the DNA are see-through, and during replication the protein doing the current step stays solid while the rest fade.</p>
+      </div>
+      <div class="facts" id="facts"></div>
+    </div>
+
+    <div class="pane" id="p-proc" role="tabpanel" aria-labelledby="t-proc" hidden>
+      <p class="hint" id="procHint"></p>
+      <button class="pcard" type="button" data-proc="replicate" aria-pressed="false">
+        <span class="eyebrow">Replication</span>
+        <h3>Copy it</h3>
+        <p>Helicase unzips the helix and DNA polymerase builds a new partner for each strand.</p>
+        <span class="who">Topoisomerase · helicase · primase · polymerase · sliding clamp · ligase</span>
+      </button>
+      <button class="pcard" type="button" data-proc="transcribe" aria-pressed="false">
+        <span class="eyebrow">Transcription</span>
+        <h3>Read it</h3>
+        <p>RNA polymerase copies one strand into messenger RNA. Then decode its codons into a protein.</p>
+        <span class="who">RNA polymerase</span>
+      </button>
+      <button class="pcard" type="button" data-proc="cut" aria-pressed="false">
+        <span class="eyebrow">Restriction enzyme</span>
+        <h3>Cut it</h3>
+        <p>EcoRI finds GAATTC and snips both strands, leaving sticky ends.</p>
+        <span class="who">EcoRI</span>
+      </button>
+      <button class="pcard" type="button" data-proc="crispr" aria-pressed="false">
+        <span class="eyebrow">Gene editing</span>
+        <h3>Edit it</h3>
+        <p>A guide RNA aims Cas9 at a 20-letter target next to a PAM, and both of its blades cut at once.</p>
+        <span class="who">Cas9 + guide RNA · real structures, PDB 4CMP → 4ZT0 → 4OO8 → 5F9R</span>
+      </button>
+      <button class="pcard" type="button" data-proc="pack" aria-pressed="false">
+        <span class="eyebrow">Packaging</span>
+        <h3>Pack it</h3>
+        <p>147 base pairs wrap 1.7 times around a spool of eight histone proteins: one nucleosome.</p>
+        <span class="who">Histones H2A, H2B, H3, H4</span>
+      </button>
+      <button class="pcard" type="button" data-proc="zoom" aria-pressed="false">
+        <span class="eyebrow">Scale</span>
+        <h3>Zoom out</h3>
+        <p>From two base pairs to a whole nucleus in six steps, every one to scale.</p>
+        <span class="who">Histones · cohesin · chromosome territories · nuclear pores</span>
+      </button>
+      <button class="pcard" type="button" data-proc="kinesin" aria-pressed="false">
+        <span class="eyebrow">Genes to machine</span>
+        <h3>Build a motor</h3>
+        <p>Four genes on four chromosomes make the parts of kinesin, a motor that walks along a microtubule carrying cargo.</p>
+        <span class="who">Ribosomes · kinesin heavy + light chains · α- and β-tubulin</span>
+      </button>
+      <button class="pcard" type="button" data-proc="lactase" aria-pressed="false">
+        <span class="eyebrow">Gene to population</span>
+        <h3>Digest milk</h3>
+        <p>One letter in a switch keeps the lactase gene on in adults. Follow it from a base pair to a world map.</p>
+        <span class="who">Oct-1 (simplified) · lactase · allele frequencies from the 1000 Genomes Project</span>
+      </button>
+      <p class="hint">Proteins are real structures from the Protein Data Bank. To draw them as ribbons, atoms, simple shapes or not at all, use Look → Proteins in animations.</p>
+    </div>
+
+    <div class="pane" id="p-cast" role="tabpanel" aria-labelledby="t-cast" hidden>
+      <p class="hint">Proteins that copy, read, pack, cut and repair DNA. Each links to a real 3D structure in the Protein Data Bank.</p>
+      <div id="molInfo" class="group"></div>
+      <div id="castList" class="group"></div>
+    </div>
+
+    <div class="pane" id="p-code" role="tabpanel" aria-labelledby="t-code" hidden>
+      <div class="group">
+        <h2>Genetic code · view</h2>
+        <div class="seg" id="codeSeg">
+          <button type="button" data-v="wheel" aria-pressed="true">Wheel</button>
+          <button type="button" data-v="table" aria-pressed="false">Table</button>
+          <button type="button" data-v="patterns" aria-pressed="false">Patterns</button>
+          <button type="button" data-v="amino" aria-pressed="false">Amino acids</button>
+        </div>
+        <p class="hint" id="codeHow"></p>
+      </div>
+      <div class="group" id="wheelOpts">
+        <h2>Wheel for printing or worksheets</h2>
+        <div class="seg" id="wlabSeg">
+          <button type="button" data-v="name" aria-pressed="false">Full names</button>
+          <button type="button" data-v="short" aria-pressed="true">Short</button>
+          <button type="button" data-v="blank" aria-pressed="false">Blank rim</button>
+        </div>
+        <label class="toggle" for="tgPaper">Paper colors (white background) <input type="checkbox" id="tgPaper"></label>
+        <div class="row"><button class="chip" type="button" id="copySvg">Copy wheel as SVG</button></div>
+        <p class="hint" id="copyMsg">Blank rim leaves the amino acids for students to fill in. The copied SVG pastes into Figma or Illustrator, or save it as a .svg file.</p>
+      </div>
+      <div class="group" id="patOpts" hidden>
+        <h2>Three patterns to look for</h2>
+        <div class="patbtns">
+          <button type="button" class="vcard" data-pat="four" aria-pressed="false"><span class="kind">Pattern 1</span><b>The first two letters do most of the work</b><span>In 8 of the 16 boxes, the third letter doesn’t matter. Any codon starting GC is alanine.</span></button>
+          <button type="button" class="vcard" data-pat="middle" aria-pressed="false"><span class="kind">Pattern 2</span><b>The middle letter hints at the chemistry</b><span>A U in the middle always gives an oily amino acid. An A in the middle gives a water-loving or charged one.</span></button>
+          <button type="button" class="vcard" data-pat="typo" aria-pressed="false"><span class="kind">Pattern 3</span><b>Typos are often harmless</b><span>About a quarter of all one-letter changes give the same amino acid, and another quarter a similar one. At the third letter, 7 in 10 change nothing.</span></button>
+        </div>
+      </div>
+      <div class="group">
+        <h2>Look up a codon</h2>
+        <div class="findrow">
+          <input id="codonIn" maxlength="3" placeholder="GAG" autocomplete="off" spellcheck="false" aria-label="Codon, three letters">
+          <button class="chip" type="button" id="codonRand">Random codon</button>
+          <button class="chip" type="button" id="codonClear">Clear</button>
+        </div>
+        <div id="codeOut" class="group"></div>
+      </div>
+      <div class="group">
+        <h2>Decode a gene</h2>
+        <div class="seg" id="decSeg">
+          <button type="button" data-v="gene" aria-pressed="true">GENETICS</button>
+          <button type="button" data-v="hbb" aria-pressed="false">Hemoglobin</button>
+          <button type="button" data-v="hbs" aria-pressed="false">Sickle cell</button>
+        </div>
+        <p class="hint">The strip under the board shows the gene as messenger RNA, three letters at a time from the start codon. Tap a codon to find it. Faded letters before the start codon and after a stop are not read.</p>
+      </div>
+      <div class="box">
+        <h4>Colors: how each amino acid treats water</h4>
+        <div class="legend" id="chemLegend"></div>
+        <p>Oily amino acids hide inside a folded protein, away from water. Water-loving and charged ones sit on the outside. That is a big part of what decides a protein’s shape.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

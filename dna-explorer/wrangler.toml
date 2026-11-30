@@ -1,0 +1,15 @@
+name = "dna-explorer"
+compatibility_date = "2026-11-01"
+# Static site only: no Worker code, Cloudflare serves public/ directly.
+# To use a custom domain, add for example:
+# routes = [{ pattern = "dna.example.org", custom_domain = true }]
+
+# build, then check, before every deploy (and when wrangler dev starts); if either fails, nothing is deployed
+[build]
+command = "npm run build && npm test"
+
+[assets]
+directory = "./public"
+
+[observability]
+enabled = false
