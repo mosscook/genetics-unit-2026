@@ -1,4 +1,4 @@
-name = "dna-explorer"
+name = "genetics-unit-2026"   # must match the Worker connected in the Cloudflare dashboard
 compatibility_date = "2026-11-01"
 # Static site only: no Worker code, Cloudflare serves public/ directly.
 # To use a custom domain, add for example:
