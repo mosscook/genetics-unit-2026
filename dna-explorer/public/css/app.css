@@ -365,3 +365,8 @@ sup { font-size: .68em; line-height: 0; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* DNA damage strips */
+.dstrip .cc i.A { color: var(--A); } .dstrip .cc i.C { color: var(--C); } .dstrip .cc i.G { color: var(--G); }
+.dstrip .cc i.sp { margin-left: .5em; } .dstrip .cc i.pre { opacity: .45; } .dstrip .cc i.gone { opacity: .2; text-decoration: line-through; }
+.dstrip .cc i.aa { color: #e9eef6; margin-right: .5em; } .dstrip .cc i.aa.lk { color: var(--accent); } .dstrip .cc i.st { color: var(--muted); font-style: normal; font-weight: 500; }
