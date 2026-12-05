@@ -10,6 +10,16 @@
 <link rel="stylesheet" href="./css/app.css">
 </head>
 <body>
+<section id="home" hidden aria-labelledby="homeTitle">
+  <div class="home-inner">
+    <p class="home-eyebrow">8th-grade genetics</p>
+    <h1 id="homeTitle">Genes <span class="amp">&amp;</span> Heredity</h1>
+    <p class="home-sub">How traits pass from parents to children, and the molecule that carries the instructions.</p>
+    <button class="home-start" id="homeStart" type="button">Start with Lesson 1</button>
+    <nav class="home-lessons" id="homeLessons" aria-label="Go to a lesson"></nav>
+  </div>
+  <p class="home-note">Background: an artist&rsquo;s impression of loose DNA strands inside a cell nucleus. Not to scale.</p>
+</section>
 <div id="app">
   <section id="stage" aria-label="3D DNA model">
     <div id="view">
@@ -24,6 +34,7 @@
           <p id="structLabel">PDB 1BNA</p>
         </div>
         <div class="stage-actions">
+          <button class="btn-ghost" id="homeBtn" type="button">Home</button>
           <button class="btn-ghost" id="resetView" type="button">Reset view</button>
         </div>
       </div>

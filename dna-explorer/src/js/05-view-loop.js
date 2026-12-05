@@ -134,7 +134,7 @@ canvas.addEventListener('webglcontextrestored', () => { ctxLost = false; GEO_RES
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  if (ctxLost || CODE_ST.open) { requestAnimationFrame(loop); return; }   // the codon board covers the 3D view: don't draw it
+  if (ctxLost || CODE_ST.open || HOME.open) { requestAnimationFrame(loop); return; }   // the codon board or home screen covers the 3D view: don't draw it
   let changed = dirty;
   if (state.spin && !state.proc) {
     if (M.kind === 'alleles') { M.phi += dt * .35; layoutAlleles(); touch(); }
