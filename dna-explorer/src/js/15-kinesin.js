@@ -37,6 +37,28 @@ const knMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5
 const knV = Array.from({ length: 8 }, () => new THREE.Vector3());
 const knM = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()];
 const knQ = [new THREE.Quaternion(), new THREE.Quaternion()];
+const KN_NUC = { ATP: '#ffd166', 'ADP·Pi': '#ffb347', ADP: '#ff8a3d', empty: '#c3cbe0' };
+// Walking time: step 1 is slow and narrated, step 2 is a recap, then four quick steps.
+const knWalk = p => p < .7 ? 0 : p < .79 ? (p - .7) / .09 : p < .83 ? 1 + (p - .79) / .04 : Math.min(KN_STEPS, 2 + (p - .83) / .07 * 4);
+// Gated stepping (the "front-head gating" model). At the start of each step both heads hold the track:
+// the rear head has ATP and a docked neck linker; the front head is empty, pulled backward through its
+// neck linker, and that strain keeps ATP out of its pocket. Within one step (f, 0..1):
+//   .12 rear head splits ATP → ADP·Pi · .20 lets the phosphate go · .28 lets go of the track (ADP holds weakly)
+//   .30 strain gone → front head's pocket opens · .36–.42 ATP binds the front head · .42–.50 its neck linker zips,
+//   throwing the free head forward · .50–.86 the free head jiggles (biased random walk) and lands 16 nm ahead
+//   · .90 it lets go of ADP and grips: now it is the empty, strained front head.
+function knGate(w, who) {
+  const k = Math.min(KN_STEPS - 1, Math.floor(w)), f = Math.min(1, w - k), mover = k % 2 === 0 ? 'A' : 'B';
+  const done = n => who === 'A' ? Math.ceil(n / 2) : Math.floor(n / 2);
+  const site = (who === 'A' ? KN_S0 : KN_S0 + 1) + 2 * done(k);
+  if (who === mover) return { k, f, site, moving: true,
+    nuc: f < .12 ? 'ATP' : f < .2 ? 'ADP·Pi' : f < .9 ? 'ADP' : 'empty',
+    bound: f < .28 || f >= .86, dock: 1 - smooth(.2, .3, f), strain: smooth(.86, .95, f) };
+  return { k, f, site, moving: false, nuc: f < .41 ? 'empty' : 'ATP', bound: true,
+    dock: smooth(.42, .5, f), strain: 1 - smooth(.26, .34, f) };
+}
+// thermal jiggle: a few out-of-step waves, different for every step
+const knNoise = (f, s) => Math.sin(f * 47 + s * 1.7) * .55 + Math.sin(f * 83 + s * 2.9) * .3 + Math.sin(f * 131 + s * .7) * .15;
 function knSeg() { const q = QUAL[state.quality]; return state.quality === 'light' ? [6, 4] : state.quality === 'standard' ? [8, 6] : q.c9; }
 function knBeads(n) {
   const s = knSeg(), g = new THREE.SphereGeometry(1, s[0], s[1]);
@@ -85,6 +107,8 @@ function knRibosome(color) {
 PROCS.kinesin = {
   title: 'Kinesin: four genes, one machine', duration: 72,
   label: () => 'Kinesin · PDB 4HNA + 3ZFW',
+  // slow the clock while the first steps are narrated (progress still maps 1:1 to the scrub bar)
+  rate: p => p >= .695 && p < .79 ? .32 : p >= .79 && p < .83 ? .55 : 1,
   setup(P) {
     M = newModel('none', '');
     P.G = new THREE.Group(); root.add(P.G);
@@ -149,7 +173,22 @@ PROCS.kinesin = {
     const tagM = new THREE.Matrix4();
     addTag('Microtubule track', 'protein', out => P.p > .52 && P.p < .92 ? out.setFromMatrixPosition(knDimer(tagM, KN_L - 2, 3)).add(V3(0, 60, 90)) : null, hex(KN_COL.beta));
     addTag('Cargo', 'protein', out => P.p > .64 && P.vesC && P.vesMesh.visible ? out.copy(P.vesC).add(V3(0, 290, 0)) : null, hex(KN_COL.vesicle));
-    P.atpTag = addTag('ATP', 'note', out => P.atp ? out.copy(P.atp) : null, '#ffd166');
+    // gating: neck linkers (colour = strained / zipped), loose nucleotides, and what each head holds
+    const nlGeo = new THREE.CylinderGeometry(1, 1, 1, 8);
+    P.nl = [0, 1].map(() => { const m = new THREE.Mesh(nlGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: .35, roughness: .5 })); m.visible = false; P.G.add(m); return m; });
+    const molGeo = new THREE.SphereGeometry(7, 12, 8);
+    P.mol = {};
+    [['atp', 0xffd166], ['pi', 0xff7ab6], ['adp', 0xff8a3d]].forEach(([k, c]) => {
+      const m = new THREE.Mesh(molGeo, new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: .5, roughness: .4 }));
+      m.visible = false; P.G.add(m); P.mol[k] = m;
+    });
+    const molTag = (k, t, c) => addTag(t, 'note', out => P.mol[k].visible && P.molTag[k] ? out.copy(P.mol[k].position).add(V3(0, 16, 0)) : null, c);
+    P.molTag = {};
+    P.atpTag = molTag('atp', 'ATP', '#ffd166'); molTag('pi', 'phosphate', '#ff7ab6'); molTag('adp', 'ADP', '#ff8a3d');
+    P.hl = { A: V3(), B: V3() }; P.hlOn = false;
+    P.nucTag = {};
+    ['A', 'B'].forEach(who => { P.nucTag[who] = addTag('', 'note', out => P.hlOn ? out.copy(P.hl[who]) : null); P.nucTag[who].el.style.fontSize = '13px'; });
+    P.gateTag = addTag('pulled back · ATP blocked', 'protein', out => P.gateAt ? out.copy(P.gateAt) : null, '#ff6b6b');
     addTag('Stalk · about 70 nm', 'protein', out => P.p > .9 && P.J && P.C ? out.copy(P.J).lerp(P.C, .5).add(V3(60, 0, 0)) : null, hex(KN_COL.heavy));
     this.build(P);
     P.proteins = [{ group: P.G, frame: false, dispose: () => { root.remove(P.G); disposeTree(P.G); camera.near = P.camWas[0]; camera.far = P.camWas[1]; controls.maxDistance = P.camWas[2]; camera.updateProjectionMatrix(); } }];
@@ -161,7 +200,14 @@ PROCS.kinesin = {
       [.38, 'Each chain folds into its working shape. Every ball is one amino acid. The heads, light-chain hooks and tubulins sit where X-ray crystallography measured them.'],
       [.5, 'The parts assemble. Two heavy chains twist their tails into a long stalk, and two light chains clip on near the top. α and β tubulin pair up and stack into the 13 strands of a hollow microtubule.'],
       [.63, 'The light chains grab cargo: a bubble of membrane holding things the cell needs somewhere else. Then the two heads land on the track.'],
-      [.7, 'It walks hand over hand. The front head binds ATP, and the back head swings 16 nm forward to the next spot. The whole motor moves 8 nm per ATP, about 100 steps a second.'],
+      [.7, 'Watch the two heads take turns. Right now both hold the track. The back head holds ATP. The front head is empty, but its neck linker (red) is pulled backward, and that squeezes its ATP pocket shut.'],
+      [.711, 'The back head splits its ATP into ADP and phosphate, then lets the phosphate go. This runs on its own chemical timer.'],
+      [.725, 'With only ADP, the back head loses its grip and lets go of the track. Now nothing pulls on the front head, so its pocket opens.'],
+      [.733, 'The front head grabs an ATP. Its neck linker zips forward along the head (blue), which swings the loose head toward the front.'],
+      [.745, 'The loose head jiggles randomly, bumped by water molecules. The zipped neck linker makes forward much more likely than back: a biased random walk.'],
+      [.777, 'It lands 16 nm ahead and lets go of its ADP, which makes it grip tight. Now it is the empty, strained front head, and the cycle starts over.'],
+      [.79, 'Two rules keep it on the track: the front head cannot take ATP until the back head lets go, and a loose head cannot drop its ADP until it lands. So both heads are almost never off at once.'],
+      [.83, 'Each ATP moves the whole motor 8 nm. A real kinesin takes about 100 steps a second and often walks more than 100 steps in a row before it lets go.'],
       [.9, 'Zoom out: a stalk about 70 nm long links the heads to the cargo. Four genes, read and translated, built a machine that walks.'],
     ];
   },
@@ -224,25 +270,32 @@ PROCS.kinesin = {
     ['H1', 'L1', 'TA', 'TB'].forEach(k => { const ch = P.chains.find(c => c.k === k); showSeq(k, ch.made / ch.n); });
     // ---- poses ----
     const asm = ease((p - .5) / .12), land = ease((p - .63) / .07);
-    const w = clamp((p - .7) / .22) * KN_STEPS;                       // walking: 0..KN_STEPS steps
     const siteM = (out, s) => knDimer(out, s, 0);
     const freeM = (out, k) => out.makeTranslation(P.fold[k].x, P.fold[k].y, P.fold[k].z);
-    // heads: fold pose -> kinesin in solution (above the track) -> landed -> walking
+    // heads: fold pose -> kinesin in solution (above the track) -> landed -> walking (gated, see knGate)
+    const w = knWalk(p), walking = p >= .7;
+    const G = P.gate = { A: knGate(w, 'A'), B: knGate(w, 'B') };
     const headPose = (out, who) => {
-      const fk = who === 'A' ? 'H1' : 'H2';
+      const fk = who === 'A' ? 'H1' : 'H2', g = G[who];
       freeM(knM[0], fk).multiply(knM[1].makeTranslation(-KN.headC.x, -KN.headC.y, -KN.headC.z));
       if (p < .5) return out.copy(knM[0]);
-      // which site this head holds after the steps taken so far, and its swing if it is stepping now
-      const k = Math.min(KN_STEPS - 1, Math.floor(w)), f = w - k, mover = k % 2 === 0 ? 'A' : 'B';
-      const done = n => who === 'A' ? Math.ceil(n / 2) : Math.floor(n / 2);   // completed moves by this head
-      let site = (who === 'A' ? KN_S0 : KN_S0 + 1) + 2 * done(p >= .7 ? k : 0);
+      const site = !walking ? (who === 'A' ? KN_S0 : KN_S0 + 1) : g.site + (g.moving && g.f >= .86 ? 2 : 0);
       siteM(knM[2], site);
-      if (p >= .7 && who === mover) {
-        const sf = smooth(.4, .85, f);
-        siteM(knM[3], site + 2); blendMatrix(knM[2], knM[2], knM[3], sf);
-        const arc = Math.sin(Math.PI * sf), side = (Math.floor(w) % 4 < 2 ? 1 : -1);
-        knM[3].makeTranslation(0, 48 * arc, 30 * side * arc); knM[2].premultiply(knM[3]);
-        if (w >= KN_STEPS) siteM(knM[2], site + 2);
+      if (walking && g.moving && g.f > .28 && g.f < .86) {
+        const f = g.f, j = Math.sin(Math.PI * clamp((f - .5) / .36));   // jiggle grows, then dies away on landing
+        const prog = f < .42 ? 0 : f < .5 ? .4 * smooth(.42, .5, f) : .4 + .6 * smooth(.5, .86, f) + .12 * j * knNoise(f, g.k);
+        siteM(knM[3], site + 2); blendMatrix(knM[2], knM[2], knM[3], prog);
+        const lift = 14 * smooth(.28, .36, f) * (1 - smooth(.78, .86, f));
+        const side = g.k % 2 ? -1 : 1, arc = Math.sin(Math.PI * clamp(prog));
+        knM[3].makeTranslation(0, lift + 20 * arc + 14 * j * knNoise(f, g.k + 5), 70 * side * arc + 30 * j * knNoise(f, g.k + 9));
+        knM[2].premultiply(knM[3]);
+      }
+      // strain: the front head is tugged backward through its neck linker, tilting it toward the rear
+      const tilt = (walking || p > .66) ? g.strain * (walking ? 1 : smooth(.66, .7, p)) : 0;
+      if (tilt > 0) {
+        knV[0].copy(KN.headC).applyMatrix4(knM[2]);
+        knM[3].makeTranslation(knV[0].x, knV[0].y, knV[0].z).multiply(_m2.makeRotationZ(.13 * tilt)).multiply(knM[1].makeTranslation(-knV[0].x, -knV[0].y, -knV[0].z));
+        knM[2].premultiply(knM[3]);
       }
       knM[3].makeTranslation(0, KN_LIFT * (1 - land), 0); knM[2].premultiply(knM[3]);
       return blendMatrix(out, knM[0], knM[2], asm);
@@ -250,7 +303,11 @@ PROCS.kinesin = {
     const HA = headPose(new THREE.Matrix4(), 'A'), HB = headPose(new THREE.Matrix4(), 'B');
     const neck = (m, out) => out.copy(KN.head[KN.head.length - 1]).applyMatrix4(m);
     const nA = neck(HA, new THREE.Vector3()), nB = neck(HB, new THREE.Vector3());
-    const J = P.J = nA.clone().add(nB).multiplyScalar(.5).add(V3(0, 34, 0));
+    // the stalk hangs mostly off whichever head is gripping the track
+    const wa = walking && !G.A.bound ? .35 : 1, wb = walking && !G.B.bound ? .35 : 1;
+    // and once that head's neck linker has zipped, the junction sits ahead of it, pulling the loose head forward
+    const zip = wa < 1 ? G.B.dock : wb < 1 ? G.A.dock : 0;
+    const J = P.J = nA.clone().multiplyScalar(wa).addScaledVector(nB, wb).multiplyScalar(1 / (wa + wb)).add(V3(34 * zip, 34, 0));
     const xcm = (KN_S0 + .5 - (KN_L - 1) / 2) * KN_DIMER - 6 * KN_HELIX + KN_DIMER * w;
     const C = P.C = V3(lerp(J.x, xcm - 40, clamp((p - .62) / .1)), J.y + KN_STALK - 20, 0);
     // stalk / light-chain frame: from J toward C (assembled) or lying along +x beside each head (folding)
@@ -334,16 +391,46 @@ PROCS.kinesin = {
     const vin = ease((p - .6) / .05), dirJC = knV[5].subVectors(C, J).normalize();
     P.vesC = C.clone().addScaledVector(dirJC, 270 + 900 * (1 - vin));
     P.vesMesh.visible = p > .6; P.vesMesh.position.copy(P.vesC);
-    // ATP: the front (bound) head takes an ATP early in each step cycle
-    P.atp = null;
-    if (p >= .7 && w < KN_STEPS) {
-      const k = Math.floor(w), f = w - k, front = k % 2 === 0 ? HB : HA;
-      if (f > .08 && f < .55) P.atp = neck(front, new THREE.Vector3()).add(V3(-18, 34, 0));
+    // gating display: neck linkers, nucleotides in each head, loose ATP / phosphate / ADP
+    const gOn = p > .66 && p < .9;
+    P.atp = null; P.gateAt = null; P.hlOn = gOn;
+    const cStrain = new THREE.Color(0xff5a5f), cDock = new THREE.Color(0x5ef0ff), cLoose = new THREE.Color(0xb8c4d9);
+    [['A', HA, nA], ['B', HB, nB]].forEach(([who, H, n], i) => {
+      const g = G[who], m = P.nl[i];
+      m.visible = gOn;
+      if (!gOn) return;
+      const d = knV[0].subVectors(J, n), len = d.length();
+      m.position.copy(n).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(UP, d.normalize()); m.scale.set(g.strain > .5 ? 3.4 : 2.6, len, g.strain > .5 ? 3.4 : 2.6);
+      const col = m.material.color.copy(cLoose).lerp(cDock, g.dock).lerp(cStrain, g.strain); m.material.emissive.copy(col);
+      // what this head holds, shown over its ATP pocket
+      P.hl[who].copy(KN.headC).applyMatrix4(H).add(V3(0, 4, 62));
+      const t = P.nucTag[who], txt = g.nuc === 'empty' ? 'empty' : g.nuc;
+      if (t.el.textContent !== txt) { t.el.textContent = txt; t.el.style.color = KN_NUC[g.nuc]; t.el.style.borderColor = KN_NUC[g.nuc]; }
+      if (g.strain > .5 && !g.moving && g.k < 2) P.gateAt = knV[1].copy(KN.headC).applyMatrix4(H).add(V3(0, -40, 62)).clone();
+    });
+    const slow = G.A.k < 2;
+    const pocket = (H, out) => out.copy(KN.headC).applyMatrix4(H).add(V3(0, 26, 0));
+    // ATP waits by the front head (bouncing off while the pocket is squeezed shut), then goes in
+    const front = G.A.moving ? G.B : G.A, frontH = G.A.moving ? HB : HA, mover = G.A.moving ? G.A : G.B, moverH = G.A.moving ? HA : HB;
+    const atpM = P.mol.atp; atpM.visible = gOn && walking && front.f < .42 && w < KN_STEPS;
+    if (atpM.visible) {
+      const ff = front.f, into = smooth(.34, .41, ff), bob = 1 - into;
+      pocket(frontH, atpM.position).add(knV[2].set(34 + 6 * Math.sin(ff * 60), 34 + 10 * Math.abs(Math.sin(ff * 38)), 26 + 6 * Math.sin(ff * 51)).multiplyScalar(bob));
+      P.atp = atpM.position;
     }
+    P.molTag.atp = slow;
+    // phosphate leaves the rear head, then ADP leaves the head that just landed
+    const leave = (mesh, from, t0, t1, dir) => {
+      const t = clamp((mover.f - t0) / (t1 - t0)); mesh.visible = gOn && walking && t > 0 && t < 1 && w < KN_STEPS;
+      if (mesh.visible) { pocket(from, mesh.position).addScaledVector(dir, 90 * Math.sqrt(t)); mesh.scale.setScalar(1 - .6 * t * t); }
+    };
+    leave(P.mol.pi, moverH, .2, .34, knV[3].set(-.4, 1, .5).normalize());
+    leave(P.mol.adp, moverH, .9, 1, knV[4].set(.3, 1, .6).normalize());
+    P.molTag.pi = P.molTag.adp = slow;
     // camera: genes -> ribosomes -> folding -> assembly -> heads close up -> zoom out
     const F = [
       [0, V3(-2270, 560, 0), 620], [.13, V3(-1900, 650, 0), 900], [.22, V3(-1400, 650, 0), 900], [.38, V3(-750, 650, 0), 1000],
-      [.5, V3(-450, 650, 0), 1150], [.63, V3(xcm, 520, 0), 760], [.72, V3(xcm, 165, 0), 175], [.88, V3(xcm, 165, 0), 175], [.95, V3(xcm, 620, 0), 1000],
+      [.5, V3(-450, 650, 0), 1150], [.63, V3(xcm, 520, 0), 760], [.695, V3(xcm, 165, 0), 175], [.88, V3(xcm, 165, 0), 175], [.95, V3(xcm, 620, 0), 1000],
     ];
     let a = F[0], b = F[0];
     for (let i = 0; i < F.length; i++) if (p >= F[i][0]) { a = F[i]; b = F[i + 1] || F[i]; }
