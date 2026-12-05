@@ -36,7 +36,8 @@ const LESSONS = [
     extra: `<div class="box"><h4>What\u2019s measured in the kinesin animation</h4>
       <p><b>Measured</b> (one ball per amino acid, where X-ray crystallography put it): the motor heads sitting on α- and β-tubulin (<a href="https://www.rcsb.org/structure/4HNA" target="_blank" rel="noopener">4HNA</a>, human kinesin on sheep tubulin) and the light chain\u2019s cargo hook (<a href="https://www.rcsb.org/structure/3ZFW" target="_blank" rel="noopener">3ZFW</a>, from KLC2, a sister gene of KLC1). The track is that same tubulin pair repeated in 13 strands, every 8 nm.</p>
       <p><b>Drawn to known size</b>, not measured: the 70 nm stalk, the part of each light chain that holds the stalk, the cargo bubble and the ribosomes. Chromosomes are icons, but each gene sits at its real position along its chromosome.</p>
-      <p><b>The walk is real:</b> 8 nm and one ATP per step, hand over hand (Yildiz et al., <i>Science</i> 2004).</p></div>`,
+      <p><b>The walk is real:</b> 8 nm and one ATP per step, hand over hand (Yildiz et al., <i>Science</i> 2004).</p>
+      <p><b>The step cycle is a model</b> built from many experiments, not a measured movie. It shows “front-head gating”: the front head can’t take in ATP while its neck linker is pulled backward, so it waits for the back head to let go (Block, <i>Biophys J</i> 2007). ATP binding zips the neck linker forward along the head (Rice et al., <i>Nature</i> 1999), and the loose head then finds the next spot by jiggling around (Isojima et al., <i>Nat Chem Biol</i> 2016). The neck-linker colours, the ATP/ADP labels and the loose head’s exact path are drawn to explain, and scientists still debate some details, such as how much the back head is slowed too.</p></div>`,
     },
   { n: 4, title: 'Trait variations',
     intro: 'Mutations are changes in DNA, and they create new alleles. Some change a protein and a trait. Many change nothing at all.',

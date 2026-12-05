@@ -143,7 +143,7 @@ function loop(now) {
   }
   if (state.proc && state.proc.playing) {
     const P = state.proc;
-    P.p = clamp(P.p + dt * P.speed / P.def.duration);
+    P.p = clamp(P.p + dt * P.speed / P.def.duration * (P.def.rate ? P.def.rate(P.p) : 1));
     if (P.p >= 1) { P.playing = false; updatePlayBtn(); }
     applyProc(); changed = true;
   }
